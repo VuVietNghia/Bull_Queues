@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BullMQ Patterns Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.7);
+            --text-color: #f8fafc;
+            --accent-1: #3b82f6; /* Blue for Scheduling */
+            --accent-2: #f59e0b; /* Amber for Retries */
+            --accent-3: #ef4444; /* Red for DLQ */
+            --accent-4: #10b981; /* Green for Idempotent */
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: var(--text-color);
+            margin: 0;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5rem;
+            margin-bottom: 2rem;
+            background: -webkit-linear-gradient(45deg, #3b82f6, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .panel:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Accent top borders */
+        .panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+        }
+
+        .panel-1::before { background: var(--accent-1); }
+        .panel-2::before { background: var(--accent-2); }
+        .panel-3::before { background: var(--accent-3); }
+        .panel-4::before { background: var(--accent-4); }
+
+        .panel h2 {
+            margin-top: 0;
+            font-size: 1.5rem;
+        }
+
+        .panel-1 h2 { color: var(--accent-1); }
+        .panel-2 h2 { color: var(--accent-2); }
+        .panel-3 h2 { color: var(--accent-3); }
+        .panel-4 h2 { color: var(--accent-4); }
+
+        .controls {
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        input {
+            padding: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.2);
+            color: white;
+            font-family: inherit;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: rgba(255,255,255,0.5);
+        }
+
+        button {
+            padding: 0.75rem;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+            color: white;
+        }
+
+        .btn-1 { background: var(--accent-1); }
+        .btn-1:hover { background: #2563eb; }
+        .btn-2 { background: var(--accent-2); }
+        .btn-2:hover { background: #d97706; }
+        .btn-3 { background: var(--accent-3); }
+        .btn-3:hover { background: #dc2626; }
+        .btn-4 { background: var(--accent-4); }
+        .btn-4:hover { background: #059669; }
+
+        .status {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-family: monospace;
+            white-space: pre-wrap;
+            min-height: 80px;
+        }
+
+        .refresh-btn {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            padding: 0.5rem;
+            font-size: 0.8rem;
+            margin-top: 0.5rem;
+        }
+        .refresh-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+    </style>
+</head>
+<body>
+    <h1>BullMQ Queue Patterns</h1>
+
+    <div class="dashboard">
+        
+        <!-- Job Scheduling -->
+        <div class="panel panel-1">
+            <h2>Job Scheduling</h2>
+            <p>Port 3001. Adds a job with a time delay.</p>
+            <div class="controls">
+                <input type="number" id="js-delay" placeholder="Delay in ms (e.g. 5000)" value="5000">
+                <button class="btn-1" onclick="scheduleJob()">Schedule Job</button>
+            </div>
+            <div class="status" id="js-status">Loading status...</div>
+            <button class="refresh-btn" onclick="fetchJsStatus()">Refresh Status</button>
+        </div>
+
+        <!-- Retries -->
+        <div class="panel panel-2">
+            <h2>Retries & Backoff</h2>
+            <p>Port 3002. Worker intentionally fails randomly.</p>
+            <div class="controls">
+                <input type="number" id="rt-attempts" placeholder="Max Attempts (e.g. 5)" value="5">
+                <button class="btn-2" onclick="retryJob()">Add Flaky Job</button>
+            </div>
+            <div class="status" id="rt-status">Loading status...</div>
+            <button class="refresh-btn" onclick="fetchRtStatus()">Refresh Status</button>
+        </div>
+
+        <!-- Dead Letter Queues -->
+        <div class="panel panel-3">
+            <h2>Dead Letter Queues</h2>
+            <p>Port 3003. Jobs fail and are moved to DLQ.</p>
+            <div class="controls">
+                <button class="btn-3" onclick="dlqJob()">Add Doomed Job</button>
+            </div>
+            <div class="status" id="dlq-status">Loading status...</div>
+            <button class="refresh-btn" onclick="fetchDlqStatus()">Refresh Status</button>
+        </div>
+
+        <!-- Idempotent Handlers -->
+        <div class="panel panel-4">
+            <h2>Idempotent Handlers</h2>
+            <p>Port 3004. Prevents duplicate transactions.</p>
+            <div class="controls">
+                <input type="text" id="ih-id" placeholder="Transaction ID (e.g. TXN-123)" value="TXN-123">
+                <button class="btn-4" onclick="idempotentJob()">Process Transaction</button>
+            </div>
+            <div class="status" id="ih-status">Loading status...</div>
+            <button class="refresh-btn" onclick="fetchIhStatus()">Refresh Status</button>
+        </div>
+
+    </div>
+
+    <script>
+        // API Base URLs
+        const URL_JS = 'http://localhost:3001/api';
+        const URL_RT = 'http://localhost:3002/api';
+        const URL_DLQ = 'http://localhost:3003/api';
+        const URL_IH = 'http://localhost:3004/api';
+
+        // 1. Job Scheduling
+        async function scheduleJob() {
+            const delayMs = document.getElementById('js-delay').value;
+            try {
+                const res = await fetch(`${URL_JS}/schedule`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ taskName: 'Send Email', delayMs })
+                });
+                const data = await res.json();
+                console.log(data);
+                fetchJsStatus();
+            } catch (err) { alert('Error connecting to port 3001'); }
+        }
+
+        async function fetchJsStatus() {
+            try {
+                const res = await fetch(`${URL_JS}/status`);
+                const data = await res.json();
+                document.getElementById('js-status').innerText = JSON.stringify(data, null, 2);
+            } catch (err) { document.getElementById('js-status').innerText = 'Offline'; }
+        }
+
+        // 2. Retries
+        async function retryJob() {
+            const attempts = document.getElementById('rt-attempts').value;
+            try {
+                const res = await fetch(`${URL_RT}/retry-job`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ taskName: 'Sync Data', attempts })
+                });
+                const data = await res.json();
+                console.log(data);
+                fetchRtStatus();
+            } catch (err) { alert('Error connecting to port 3002'); }
+        }
+
+        async function fetchRtStatus() {
+            try {
+                const res = await fetch(`${URL_RT}/status`);
+                const data = await res.json();
+                document.getElementById('rt-status').innerText = JSON.stringify(data, null, 2);
+            } catch (err) { document.getElementById('rt-status').innerText = 'Offline'; }
+        }
+
+        // 3. DLQ
+        async function dlqJob() {
+            try {
+                const res = await fetch(`${URL_DLQ}/failing-job`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ taskName: 'Process Video' })
+                });
+                const data = await res.json();
+                console.log(data);
+                fetchDlqStatus();
+            } catch (err) { alert('Error connecting to port 3003'); }
+        }
+
+        async function fetchDlqStatus() {
+            try {
+                const res = await fetch(`${URL_DLQ}/status`);
+                const data = await res.json();
+                document.getElementById('dlq-status').innerText = JSON.stringify(data, null, 2);
+            } catch (err) { document.getElementById('dlq-status').innerText = 'Offline'; }
+        }
+
+        // 4. Idempotent
+        async function idempotentJob() {
+            const transactionId = document.getElementById('ih-id').value;
+            try {
+                const res = await fetch(`${URL_IH}/transaction`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ transactionId, amount: 100 })
+                });
+                const data = await res.json();
+                console.log(data);
+                fetchIhStatus();
+            } catch (err) { alert('Error connecting to port 3004'); }
+        }
+
+        async function fetchIhStatus() {
+            try {
+                const res = await fetch(`${URL_IH}/status`);
+                const data = await res.json();
+                document.getElementById('ih-status').innerText = JSON.stringify(data, null, 2);
+            } catch (err) { document.getElementById('ih-status').innerText = 'Offline'; }
+        }
+
+        // Initialize status polling every 2 seconds
+        setInterval(() => {
+            fetchJsStatus();
+            fetchRtStatus();
+            fetchDlqStatus();
+            fetchIhStatus();
+        }, 2000);
+
+        // Initial fetch
+        fetchJsStatus();
+        fetchRtStatus();
+        fetchDlqStatus();
+        fetchIhStatus();
+
+    </script>
+</body>
+</html>
